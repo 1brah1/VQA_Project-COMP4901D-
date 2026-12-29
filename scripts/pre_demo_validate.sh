@@ -63,19 +63,19 @@ python3 scripts/run_integrated.py \
   --output-dir reports/pre_demo_smoke
 
 echo "[pre-demo] 3/5 optional TTS smoke"
-if [ -d "$HOME/vibevoice_test/voices" ]; then
+if [ "${SKIP_TTS:-0}" != "1" ]; then
   python3 scripts/run_integrated.py \
     --image-path data/eval/images/crosswalk/Crosswalk_1.png \
     --task crosswalk_signal \
     --compression 192 \
     --profile sentence_demo_fast \
-    --tts microsoft/VibeVoice-Realtime-0.5B \
-    --voices-dir "$HOME/vibevoice_test/voices" \
+    --enable-tts \
+    --tts-fallback piper,silero,pyttsx3 \
     --strict-demo \
     --warmup-images 1 \
     --output-dir reports/pre_demo_tts
 else
-  echo "[pre-demo] voices directory missing; skipping TTS smoke"
+  echo "[pre-demo] SKIP_TTS=1; skipping TTS smoke"
 fi
 
 echo "[pre-demo] 4/5 capture manifest"

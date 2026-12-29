@@ -27,7 +27,9 @@ quantized/
 # Data / reports
 data/eval/images/**/*
 !data/eval/images/**/.gitkeep
-reports/
+reports/*
+!reports/sweeps/
+!reports/ppt_assets/
 *.jsonl
 # Optional: local benchmark exports copied out of reports/
 fp16_benchmark.json

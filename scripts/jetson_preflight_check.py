@@ -330,7 +330,7 @@ def _infer_expected_hidden_size(model_name_or_path: str):
     if "qwen" not in low:
         return None
     if "0.5b" in low or "0p5b" in low:
-        return 1024
+        return 896
     if "1.5b" in low or "1p5b" in low:
         return 1536
     return None

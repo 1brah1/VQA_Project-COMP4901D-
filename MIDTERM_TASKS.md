@@ -3,6 +3,7 @@
 > **Branch**: `tts-implementation`
 > **Repo**: `https://github.com/1brah1/VQA_Project-COMP4901D-`
 > **Last verified**: 2026-03-29
+> **Status**: Historical. This was the task list on 29 March 2026; VibeVoice was later dropped for Piper, Silero and pyttsx3. See the [README](README.md) for the current state.
 > **Purpose**: This document gives a coding agent (or new contributor) full context on what has been built and exactly what still needs to be done before the midterm proposal deadline.
 
 ---
@@ -77,7 +78,7 @@ py -3.11 tts_demo.py
 
 ### 1.3 Jetson Orin NX
 
-- **SSH**: `comp4901d@10.89.149.159` (password: `comp4901d`)
+- **SSH**: `<user>@<jetson-host>` (use an SSH key; credentials are not kept in the repo)
 - **Python**: 3.8.10 — no syntax ≥ 3.10 (use `typing.Union`, `Optional`)
 - **PyTorch**: `2.1.0a0+gitXXX` (Jetson-specific build, **never** `pip install torch`)
 - **Transformers**: 4.46.3 (max for Python 3.8)
@@ -126,7 +127,7 @@ source /home/comp4901d/VQA_Project-COMP4901D-/.venv/bin/activate
 | Token compression (729→81) | `src/vision/token_compression.py` | ✅ Working |
 | Prefix VLM (Qwen2.5-0.5B) | `src/vlm/model.py` | ✅ Working |
 | Eval benchmark runner | `scripts/run_once.py` | ✅ Working |
-| AWQ INT4 quantization scripts | `scripts/quantize_llm_awq.py` | ✅ Scripted |
+| AWQ INT4 quantization scripts | `scripts/quantize_llm_awq.py` | Scripted; does not run on the Jetson |
 
 **VQA interface:**
 ```python
@@ -151,8 +152,7 @@ text = vlm.generate(compressed, system_prompt, user_prompt)
 - **Verify pass** (all 24 layers): verifies K+1 tokens in one batched forward
 
 ```
-Theoretical speedup:  4×12 + 24 = 72 layer-ops vs 5×24 = 120  →  ~1.67×
-Empirical (nav text): ~1.3–1.5×
+Best case (all drafts accepted):  4×12 + 24 = 72 layer-ops vs 5×24 = 120  →  ~1.67×
 ```
 
 **Status**: Code complete, **not yet benchmarked on Jetson**. Benchmark is task 4.1 below.
@@ -175,7 +175,7 @@ print(results["speedup"])  # float
 
 ### 2.3 VibeVoice TTS — Jetson Setup (vibevoice_test)
 
-**Fully working on Jetson** as of 2026-03-29. Generates speech via CUDA GPU in float32.
+**Ran standalone on the Jetson** on 2026-03-29, but was not usable in the full pipeline and was later dropped. Generates speech via CUDA GPU in float32.
 
 #### Five required compat patches (apply before any vibevoice import):
 
@@ -286,7 +286,7 @@ while True:
     print(f"Verdict: {result.verdict}  E2E: {result.e2e_ms} ms")
 ```
 
-**Acceptance criteria**: Second and subsequent inferences run at hot-path speed (~1.3 s E2E).
+**Acceptance criteria**: Second and subsequent inferences skip model loading (target ~1.3 s E2E).
 
 ---
 
@@ -398,12 +398,12 @@ python scripts/run_pipelined.py \
     --no_play --output_report reports/midterm_benchmark.md
 ```
 
-Report format:
+Report format (fill in from the run):
 ```
 Task            | Accuracy | VLM p50 (ms) | TTS TTFA p50 (ms) | E2E p50 (ms)
-crosswalk_signal|   4/5    |     790      |        490        |     1280
-stairs          |   5/5    |     810      |        460        |     1270
-obstacles       |   5/6    |     800      |        500        |     1300
+crosswalk_signal|    -     |      -       |         -         |      -
+stairs          |    -     |      -       |         -         |      -
+obstacles       |    -     |      -       |         -         |      -
 ```
 
 ---
@@ -455,6 +455,8 @@ Potential conflict points:
 
 ## 4. Latency Budget Reference
 
+These are targets, not measurements. The one measured run above took 781 ms for the VLM and 478 ms to first audio.
+
 ```
 Image capture
     ↓  ~0 ms
@@ -479,8 +481,8 @@ E2E → FIRST SPOKEN WORD:  ~300 ms  ← TARGET
 ```python
 import paramiko
 ssh = paramiko.SSHClient()
-ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-ssh.connect('10.89.149.159', username='comp4901d', password='comp4901d')
+ssh.load_system_host_keys()
+ssh.connect('<jetson-host>', username='<user>')  # uses your SSH key
 sftp = ssh.open_sftp()
 
 sftp.put('local_file.py', '/home/comp4901d/remote_file.py')   # upload

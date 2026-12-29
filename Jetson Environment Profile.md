@@ -9,7 +9,7 @@ System Core
 
 Critical AI Stack
 
-    PyTorch: 2.0.0+nv23.05 (CUDA Enabled: Yes)
+    PyTorch: 2.0.0+nv23.05 when this profile was written; later runs used 2.1.0a0+nv23.06 (CUDA Enabled: Yes)
 
     Torchvision: [Manual Source Build v0.16.1 detected in user logs]
 
@@ -19,7 +19,7 @@ Critical AI Stack
 
 Hardware Constraints
 
-    Device: Jetson AGX / Xavier Series (t186ref family)
+    Device: Jetson Orin NX 16 GB (L4T reports the board family as t186ref)
 
     CUDA Capability: 8.7
 
@@ -27,7 +27,7 @@ Hardware Constraints
 
 Known Compatibility Issues
 
-    AWQ Kernels: Standard autoawq is incompatible with Python 3.8/Torch 2.0.0 on this architecture. Currently using a fallback loader (Emergency FP16) which causes 0% accuracy/gibberish output.
+    AWQ Kernels: Standard autoawq is incompatible with Python 3.8/Torch 2.0.0 on this architecture. An early loader read the packed 4-bit weights as FP16 and produced gibberish (0% accuracy). It was replaced by a fallback to the original FP16 model, and the current loader stops with an error on aarch64. INT4 never ran on this board.
 
     Protocols: Requiring manual pathing for LD_LIBRARY_PATH to locate libcudart.so (currently found in /usr/local/cuda/lib64/).
 

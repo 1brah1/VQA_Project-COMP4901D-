@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Create augmented training data for LoRA fine-tuning from eval set."""
+"""Create augmented training data for LoRA fine-tuning from the eval set.
+
+WARNING: every output image is a copy of an evaluation image. A model trained on
+this data must not be scored on data/eval: the result would be leaked.
+"""
 
 import json
 import shutil

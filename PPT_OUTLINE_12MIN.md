@@ -43,8 +43,9 @@ Images to paste:
 
 ## Slide 5 (1:30) Accuracy vs Compression (Benchmark)
 Text to add:
-- Compare 0.5B baseline vs 0.5B LoRA vs 1.5B LoRA
-- Note: small eval set (28 images)
+- 0.5B FP16: 25% at 576 tokens, 50% at 81 and 36
+- Small eval set (28 images), so this shows a direction, not a precise score
+- LoRA accuracy is left out: it was trained on copies of the eval images
 Images to paste:
 - reports/ppt_assets/accuracy_vs_compression.png
 
@@ -56,17 +57,18 @@ Images to paste:
 - reports/ppt_assets/latency_vs_compression.png
 - reports/ppt_assets/memory_vs_compression.png
 
-## Slide 7 (1:00) Fine-Tuning Impact (LoRA)
-Text to add (as a 3-row table):
-- 0.5B FP16 baseline: best accuracy_gt_known 0.50 @ compression 36
-- 0.5B LoRA: best accuracy_gt_known 0.75 @ compression 36
-- 1.5B LoRA: best accuracy_gt_known 0.821 @ compression 192 (FP32 fallback)
+## Slide 7 (1:00) Fine-Tuning (LoRA): a data leak
+Text to add:
+- Trained on augmented copies of the 28 eval images, so its accuracy is not reported
+- Latency is still valid: 0.5B + LoRA took 501 ms at 36 tokens, vs 346 ms without
+- 1.5B needed FP32 and took 2 to 5.7 s per image
+- Lesson: split by source photo before augmenting
 Images to paste:
-- None (table only)
+- None
 
 ## Slide 8 (1:00) Deployment Constraints and Fixes
 Text to add:
-- AWQ request falls back to FP16 on aarch64
+- AWQ INT4 did not run on aarch64; those runs fell back to FP16
 - VibeVoice not usable on Jetson; Silero fallback
 - Hidden-size checks + prompt tightening to reduce errors
 Images to paste:
@@ -86,14 +88,14 @@ Text to add:
 - Show label output and timing
 - Play the audio output
 Media to embed:
-- reports/jetson_silero_lora_0p5b_c192_v3/combined_tts.wav
+- `combined_tts.wav` from your own run (audio is not in the repo)
 Images to paste:
 - None (live demo slide)
 
 ## Slide 11 (1:00) Key Takeaways
 Text to add:
 - Compression is the main speed lever
-- LoRA improves accuracy on a small dataset
+- Profile first: generation takes most of the loop
 - 0.5B is the practical Jetson target
 Images to paste:
 - None
@@ -110,10 +112,10 @@ Images to paste:
 ## Slide 13 (0:45) References
 Text to add (bulleted list):
 - SigLIP: Zhai et al., "Sigmoid Loss for Language Image Pre-training" (2023). arXiv:2303.15343
-- Qwen2.5: Qwen technical report (2023). arXiv:2309.16609; model card: https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct
+- Qwen2.5: Qwen2.5 Technical Report (2024). arXiv:2412.15115; model card: https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct
 - LoRA: Hu et al., "LoRA: Low-Rank Adaptation of Large Language Models" (2021). arXiv:2106.09685
 - AWQ: Lin et al., "AWQ: Activation-aware Weight Quantization" (2023). arXiv:2306.00978
-- PPSD inspiration: Leviathan et al., "Fast Inference via Speculative Decoding" (2023). arXiv:2302.01318; self-speculative overview arXiv:2305.10427
+- Speculative decoding: Leviathan et al., "Fast Inference from Transformers via Speculative Decoding" (2022). arXiv:2211.17192
 - TTS: Piper (https://github.com/rhasspy/piper), Silero (https://github.com/snakers4/silero-models), VibeVoice (https://huggingface.co/microsoft/VibeVoice-Realtime-0.5B)
 - OmniVLM (compression inspiration): add full citation here
 - Morales 2025 event map: add full citation here

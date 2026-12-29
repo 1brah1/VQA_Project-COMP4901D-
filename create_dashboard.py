@@ -11,6 +11,37 @@ tasks = defaultdict(list)
 for r in results:
     tasks[r['task']].append(r)
 
+def _accuracy(samples):
+    return 100.0 * sum(1 for s in samples if s['pred'] == s['gt']) / len(samples)
+
+
+def _mean(key, samples=results):
+    return round(statistics.mean(s[key] for s in samples), 1)
+
+
+task_names = sorted(tasks, key=lambda t: _accuracy(tasks[t]), reverse=True)
+best_task, worst_task = task_names[0], task_names[-1]
+total_correct = sum(1 for r in results if r['pred'] == r['gt'])
+
+# Filled into the page below, so the numbers always match the results file.
+values = {
+    '@@N@@': str(len(results)),
+    '@@CORRECT@@': str(total_correct),
+    '@@ACC@@': f"{_accuracy(results):.1f}",
+    '@@E2E_MEAN@@': f"{_mean('e2e_total_ms'):.0f}",
+    '@@E2E_MEDIAN@@': f"{statistics.median(r['e2e_total_ms'] for r in results):.0f}",
+    '@@BEST@@': best_task,
+    '@@BEST_ACC@@': f"{_accuracy(tasks[best_task]):.1f}",
+    '@@WORST@@': worst_task,
+    '@@WORST_ACC@@': f"{_accuracy(tasks[worst_task]):.1f}",
+    '@@TASKS@@': ', '.join(task_names),
+    '@@TASK_LABELS@@': json.dumps(task_names),
+    '@@TASK_ACC@@': json.dumps([round(_accuracy(tasks[t]), 1) for t in task_names]),
+    '@@TASK_E2E@@': json.dumps([_mean('e2e_total_ms', tasks[t]) for t in task_names]),
+    '@@STAGES@@': json.dumps([_mean(k) for k in (
+        'capture_ms', 'encode_ms', 'compress_ms', 'vlm_total_ms', 'e2e_total_ms')]),
+}
+
 # Create HTML dashboard
 html = """
 <!DOCTYPE html>
@@ -133,28 +164,28 @@ html = """
 <body>
     <div class="container">
         <h1>VQA Pipeline Results Dashboard</h1>
-        <p class="subtitle">NVIDIA Jetson Orin NX | 28 Images Evaluated | March 30, 2026</p>
+        <p class="subtitle">NVIDIA Jetson Orin NX | @@N@@ images</p>
 
         <div class="metrics-grid">
             <div class="metric-card">
                 <div class="metric-label">Overall Accuracy</div>
-                <div class="metric-value accent-orange">46.4%</div>
-                <div class="metric-label">13/28 Correct</div>
+                <div class="metric-value accent-orange">@@ACC@@%</div>
+                <div class="metric-label">@@CORRECT@@/@@N@@ correct</div>
             </div>
             <div class="metric-card">
                 <div class="metric-label">Avg E2E Latency</div>
-                <div class="metric-value">1008 ms</div>
-                <div class="metric-label">Median: 616 ms</div>
+                <div class="metric-value">@@E2E_MEAN@@ ms</div>
+                <div class="metric-label">Median: @@E2E_MEDIAN@@ ms</div>
             </div>
             <div class="metric-card">
                 <div class="metric-label">Best Task</div>
-                <div class="metric-value accent-green">Stairs</div>
-                <div class="metric-label">66.7% Accuracy</div>
+                <div class="metric-value accent-green">@@BEST@@</div>
+                <div class="metric-label">@@BEST_ACC@@% accuracy</div>
             </div>
             <div class="metric-card">
                 <div class="metric-label">Worst Task</div>
-                <div class="metric-value accent-red">Crosswalk</div>
-                <div class="metric-label">33.3% Accuracy</div>
+                <div class="metric-value accent-red">@@WORST@@</div>
+                <div class="metric-label">@@WORST_ACC@@% accuracy</div>
             </div>
         </div>
 
@@ -259,7 +290,7 @@ html += """
         </div>
 
         <footer>
-            <p><strong>Note:</strong> This dashboard was auto-generated from VQA pipeline results. Data includes 28 evaluation images across 3 tasks (crosswalk_signal, obstacles, stairs). Results saved to <code>reports/vqa_results.json</code>.</p>
+            <p><strong>Note:</strong> This dashboard was auto-generated from VQA pipeline results. Data: @@N@@ images across @@TASKS@@. Source: <code>reports/vqa_results.json</code>.</p>
         </footer>
     </div>
 
@@ -268,10 +299,10 @@ html += """
         new Chart(document.getElementById('accuracyChart'), {
             type: 'bar',
             data: {
-                labels: ['Stairs', 'Obstacles', 'Crosswalk Signal'],
+                labels: @@TASK_LABELS@@,
                 datasets: [{
                     label: 'Accuracy (%)',
-                    data: [66.7, 40.0, 33.3],
+                    data: @@TASK_ACC@@,
                     backgroundColor: ['#28a745', '#fd7e14', '#dc3545'],
                     borderRadius: 8,
                     borderSkipped: false
@@ -294,10 +325,10 @@ html += """
         new Chart(document.getElementById('latencyChart'), {
             type: 'bar',
             data: {
-                labels: ['Stairs', 'Obstacles', 'Crosswalk Signal'],
+                labels: @@TASK_LABELS@@,
                 datasets: [{
                     label: 'E2E Latency (ms)',
-                    data: [559.7, 1095.2, 1359.8],
+                    data: @@TASK_E2E@@,
                     backgroundColor: ['#667eea', '#764ba2', '#f093fb'],
                     borderRadius: 8,
                     borderSkipped: false
@@ -321,7 +352,7 @@ html += """
                 labels: ['Capture', 'Encode', 'Compress', 'VLM', 'Total'],
                 datasets: [{
                     label: 'Mean Latency (ms)',
-                    data: [20.2, 141.5, 141.8, 852.7, 1008.1],
+                    data: @@STAGES@@,
                     backgroundColor: ['#667eea', '#764ba2', '#f093fb', '#ff6b6b', '#4ecdc4'],
                     borderRadius: 8,
                     borderSkipped: false
@@ -341,6 +372,9 @@ html += """
 </body>
 </html>
 """
+
+for token, value in values.items():
+    html = html.replace(token, value)
 
 # Write file
 with open('reports/vqa_dashboard.html', 'w', encoding='utf-8') as f:

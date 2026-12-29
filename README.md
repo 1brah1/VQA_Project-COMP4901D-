@@ -1,107 +1,88 @@
-# VQA Project (COMP4901D): Jetson Real-Time VQA + TTS
+# Jetson VQA navigation assistant (COMP4901D)
 
-This repository contains an edge-oriented visual navigation assistant pipeline for Jetson Orin NX.
+A camera on a Jetson Orin NX looks at the street, a small vision-language model answers one question ("is the crossing light green?", "are there stairs?", "is something in my way?"), and the answer is spoken aloud. It is a course prototype for low-vision navigation, not something to cross a road with.
 
-Current runtime architecture:
-- Vision encoder: SigLIP (`google/siglip-base-patch16-384`)
-- LLM: Qwen2.5-0.5B-Instruct
-- Compression: deterministic spatial token compression (`576 -> 192/81/36/9`)
-- TTS: fallback chain with `piper,silero,pyttsx3` (Piper-first)
+- **Write-up:** <https://1brah1.github.io/jetson/>
+- **CUDA kernels for pooling and audio checks:** [jetson-vqa-cpp-extensions](https://github.com/1brah1/jetson-vqa-cpp-extensions)
+- **Course report:** [`report.md`](report.md)
 
-## March 31, 2026 status update
+## How it works
 
-Completed in this cycle:
-- Migrated active TTS path to fallback backends (Piper-first) for Jetson compatibility.
-- Cleaned Jetson disk from low-space emergency state and restored preflight pass.
-- Validated integrated pipeline end-to-end with strict WAV artifact checks.
-- Ran full compression sweeps under FP16 and AWQ mode requests.
-- Tuned integrated run settings for better accuracy/latency balance.
+```
+camera frame -> SigLIP -> token pooling -> Qwen2.5-0.5B -> label -> speech
+                576 tokens  192/81/36/9     up to 4 tokens
+```
 
-## Key reproducible commands (Jetson)
+- **Vision:** `google/siglip-base-patch16-384` gives 576 patch tokens per image.
+- **Pooling:** adaptive average pooling on the 24x24 patch grid cuts that to 192, 81, 36 or 9 tokens. It is deterministic and needs no training.
+- **Language model:** a linear layer projects the image tokens into Qwen2.5-0.5B-Instruct, which answers with a short label.
+- **Speech:** Piper first, then Silero, then pyttsx3.
 
-Activate env and set import path:
+## What we measured
+
+Jetson Orin NX 16 GB, L4T R35.5.0, FP16, label-only prompt, at most 4 generated tokens, 28 images:
+
+| Image tokens | Mean latency | Accuracy | "Unknown" answers |
+|---:|---:|---:|---:|
+| 576 (no pooling) | 747 ms | 25% | 46% |
+| 192 | 443 ms | 39% | 39% |
+| 81 | 365 ms | 50% | 32% |
+| **36** | **346 ms** | **50%** | 36% |
+| 9 | 373 ms | 43% | 36% |
+
+Going from 576 to 36 tokens made the loop about 2.2x faster, and accuracy went up rather than down. With 28 images, read the accuracy column as a direction, not a precise score.
+
+Most of the time goes to the language model. In a separate 12-image run at 192 tokens, it took about 490 ms of a 550 ms loop.
+
+Two related experiments, whose code and logs are not in this repo:
+
+- A 0.5B model with saliency-based compression to 81 tokens reached 80.75% on 1,621 held-out public images.
+- A small MLP classifier on the vision features answered in about 23 ms, against about 241 ms for the LoRA language-model path. Both were timed on a laptop GPU, not the Jetson.
+
+### What didn't work
+
+- **AWQ INT4.** AutoAWQ did not run on the Jetson (aarch64, Python 3.8), so our AWQ attempts fell back to FP16. There is no INT4 result here. The current loader stops with an error on aarch64 instead of silently switching models.
+- **Early LoRA runs.** Their training and validation images were augmented copies of the 28 evaluation images, so their accuracy means nothing and we don't quote it. See [`LORA_EXECUTION_STATUS.md`](LORA_EXECUTION_STATUS.md).
+- **CUDA preprocessing.** Our kernels were 6-10% faster per operation, but the full loop did not change (550.4 ms with Python, 551.7 ms with CUDA). Details are in the [extensions repo](https://github.com/1brah1/jetson-vqa-cpp-extensions).
+- **VibeVoice.** We could not get it usable in the Jetson pipeline, which is why speech uses the fallback chain.
+
+## Run it
+
+On the Jetson, install NVIDIA's PyTorch build for your JetPack version first. `requirements-jetson.txt` leaves out `torch` on purpose. [`AGENTS.md`](AGENTS.md) covers setup and known problems.
 
 ```bash
 cd ~/VQA_Project-COMP4901D-
 source .venv/bin/activate
-export PYTHONPATH=$PYTHONPATH:.
-```
-
-Preflight validation:
-
-```bash
+export PYTHONPATH="${PYTHONPATH}:$(pwd)"
 python scripts/jetson_preflight_check.py
-python scripts/validate_integration.py
 ```
 
-Full 1.5B fine-tune on Jetson (full weights + image projection):
+The evaluation images are not in the repo. Put your own under `data/eval/images/` and match the paths in `data/eval/labels.json` ([format](data/eval/README.md)).
+
+One image:
 
 ```bash
-python scripts/train_image_proj_jetson.py \
-  --labels data/train/labels.json \
-  --llm Qwen/Qwen2.5-1.5B-Instruct \
-  --compression 192 \
-  --train-mode full \
-  --output-dir models/qwen2p5_1p5b_full \
-  --epochs 3 \
-  --grad-accum 8 \
-  --amp \
-  --grad-checkpointing
+python scripts/run_once.py \
+  --image-path data/eval/images/crosswalk/Crosswalk_2.png \
+  --task crosswalk_signal \
+  --compression 36 \
+  --max_new_tokens 4
 ```
 
-Notes:
-- If FP16 is unstable on Jetson for 1.5B, re-run with `--allow-fp32-fallback` (higher memory).
-- Outputs: full model weights in `models/qwen2p5_1p5b_full/` plus `image_proj.pt`.
-
-Use a trained image projection during inference/benchmarks:
+Whole evaluation set, with speech:
 
 ```bash
 python scripts/run_integrated.py \
   --labels data/eval/labels.json \
-  --llm models/qwen2p5_1p5b_full \
-  --image-proj models/qwen2p5_1p5b_full \
-  --compression 192 \
-  --profile label_only_eval
-
-python scripts/benchmark_compression.py \
-  --labels data/eval/labels.json \
-  --llm models/qwen2p5_1p5b_full \
-  --image-proj models/qwen2p5_1p5b_full \
-  --llm_mode fp16 \
-  --compression 576 192 81 36 9 \
-  --max_new_tokens_eval 12 \
-  --out reports/sweeps/fp16_qwen1p5b_full_c576_192_81_36_9.json
-```
-
-LoRA adapter integrated run (uses image_proj.pt from the adapter directory if present):
-
-```bash
-python scripts/run_integrated_lora.py \
-  --labels data/eval/labels.json \
-  --llm Qwen/Qwen2.5-1.5B-Instruct \
-  --lora-adapter models/lora_accessibility_vqa \
-  --compression 192 \
-  --profile label_only_eval \
-  --max-new-tokens 4
-```
-
-Best current integrated run (full labels + TTS + per-sample WAVs):
-
-```bash
-python scripts/run_integrated.py \
-  --labels data/eval/labels.json \
-  --compression 192 \
+  --compression 36 \
   --profile label_only_eval \
   --max-new-tokens 4 \
   --enable-tts \
   --tts-fallback piper,silero,pyttsx3 \
-  --strict-demo \
-  --warmup-images 0 \
-  --keep-per-sample-wavs \
-  --output-dir reports/jetson_voice_tuned
+  --output-dir reports/integrated
 ```
 
-FP16 compression sweep used for report figures:
+The token sweep from the table:
 
 ```bash
 python scripts/benchmark_compression.py \
@@ -113,93 +94,48 @@ python scripts/benchmark_compression.py \
   --out reports/sweeps/fp16_c576_192_81_36_9_t4_labelonly.json
 ```
 
-AWQ-mode sweep command used for comparison:
+Live demo, with the webcam on a laptop and inference on the Jetson:
 
 ```bash
-python scripts/benchmark_compression.py \
-  --labels data/eval/labels.json \
-  --llm quantized/qwen2p5_0p5b_awq_int4 \
-  --llm_mode awq \
-  --compression 576 192 81 36 9 \
-  --max_new_tokens_eval 4 \
-  --prompt_style label_only \
-  --out reports/sweeps/awq_c576_192_81_36_9_t4_labelonly.json
-```
+# On the Jetson
+python scripts/realtime_vqa_server.py --task obstacles --compression 36
 
-Realtime demo (laptop capture + Jetson inference):
-
-1) On Jetson (server):
-
-```bash
-python scripts/realtime_vqa_server.py \
-  --llm models/qwen2p5_1p5b_full \
-  --image-proj models/qwen2p5_1p5b_full \
-  --task obstacles \
-  --compression 192
-```
-
-2) On laptop (client + local speaker):
-
-```bash
-# Open SSH tunnel (uses ~/.ssh/config alias comp4901d-jetson)
-ssh -L 5005:localhost:5005 comp4901d-jetson
-
-# In another terminal (on the laptop)
+# On the laptop: open a tunnel, then start the client in a second terminal
+ssh -L 5005:localhost:5005 <user>@<jetson-host>
 python scripts/realtime_vqa_client.py --host 127.0.0.1 --port 5005 --interval-ms 800
 ```
 
-Laptop requirements for the client:
-- `opencv-python` for webcam capture
-- Optional `pyttsx3` for TTS playback
+The client needs `opencv-python`, and `pyttsx3` if you want speech.
 
-## Latest measured results
+To train the projection layer, or the full model, use `scripts/train_image_proj_jetson.py`. Supply your own training set: `scripts/create_lora_training_data.py` builds one from the evaluation images, so anything trained on it cannot be scored on them.
 
-### Integrated tuned run (`compression=192`, `max_new_tokens=4`, label-only profile, TTS on)
+## Tests
 
-From `reports/jetson_voice_tuned/report_20260331_021401.json`:
-- Success: `28/28`
-- WAV artifacts: `28/28`
-- Active fallback backend: `piper`
-- Accuracy vs labels: `39.29%`
-- Unknown prediction rate: `39.29%`
-- E2E latency: `mean 627 ms`, `p50 559 ms`, `p95 621 ms`
+These run on a normal CPU, without a Jetson or model downloads:
 
-### Compression sweep summary (`accuracy_gt_known`, `unknown_rate`, mean total sec/sample)
+```bash
+pip install torch numpy pillow transformers pytest
+python -m pytest tests scripts/test_token_compression.py
+```
 
-FP16 (`reports/sweeps/fp16_c576_192_81_36_9_t4_labelonly.json`):
+## Repo map
 
-| Compression | Accuracy (GT known) | Unknown rate | Mean total time (s) |
-|---|---:|---:|---:|
-| 576 | 0.2500 | 0.4643 | 0.7471 |
-| 192 | 0.3929 | 0.3929 | 0.4428 |
-| 81  | 0.5000 | 0.3214 | 0.3654 |
-| 36  | 0.5000 | 0.3571 | 0.3464 |
-| 9   | 0.4286 | 0.3571 | 0.3727 |
+| Path | What's there |
+|---|---|
+| `src/vision/` | SigLIP encoder and token pooling |
+| `src/vlm/` | Model loading, the prefix VLM and an experimental self-speculative decoder |
+| `src/tts/` | Speech backends |
+| `scripts/` | Runners, benchmarks, training and Jetson helpers |
+| `reports/` | LoRA sweep logs and charts ([read the note first](reports/sweeps/README.md)) |
+| [`RESULTS_SUMMARY.md`](RESULTS_SUMMARY.md) | Which numbers to trust, and which were withdrawn |
+| [`REFERENCES.md`](REFERENCES.md) | Papers and model cards |
 
-AWQ-mode request (`reports/sweeps/awq_c576_192_81_36_9_t4_labelonly.json`):
+The planning notes and outlines in the root are kept as a record of the project; where they disagree with this README, go with the README.
 
-| Compression | Accuracy (GT known) | Unknown rate | Mean total time (s) |
-|---|---:|---:|---:|
-| 576 | 0.2500 | 0.6071 | 0.7475 |
-| 192 | 0.3214 | 0.4286 | 0.4098 |
-| 81  | 0.4643 | 0.3571 | 0.3668 |
-| 36  | 0.3929 | 0.3214 | 0.3726 |
-| 9   | 0.3214 | 0.4286 | 0.4017 |
+## Who did what
 
-Note on AWQ on Jetson:
-- Current aarch64 loader path reports AWQ GEMM incompatibility and falls back to FP16 runtime for generation.
-- Keep this caveat explicit in report discussion when interpreting AWQ-mode numbers.
+A team project for COMP4901D at HKUST. Ibrahim built the vision side, token pooling, the evaluation framework and the Jetson benchmarks ([notes](ibrahim_outline.md)). Hashim worked on self-speculative decoding and streaming speech ([notes](hashim_outline.md)).
 
-## Artifacts generated in this cycle
+## License
 
-- Tuned integrated run: `reports/jetson_voice_tuned/`
-- Compression sweeps: `reports/sweeps/`
-- Prior run artifacts intentionally pruned to reduce local disk usage.
-
-## Academic write-up
-
-See `report.md` for the academic-facing narrative, methodology, experiments, and discussion aligned with course deliverables.
-
-## References
-
-See `REFERENCES.md` for the primary papers and model cards used in this project.
+[MIT](LICENSE)

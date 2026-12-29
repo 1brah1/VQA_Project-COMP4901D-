@@ -1,5 +1,7 @@
 # COMP4901D: Visual Navigation VQA — Hashim's track (Inference & Audio)
 
+> **Status.** The VibeVoice bridge described in sections 3, 6 and 7 was later removed: it was not usable in the Jetson pipeline, which now uses Piper, Silero and pyttsx3 (`src/tts/fallback_backends.py`). Speculative decoding has no recorded Jetson benchmark. Latency figures in this document are targets unless stated otherwise.
+
 This document covers **what Hashim built**: the accelerated inference pipeline (speculative decoding) and the real-time TTS integration. For the vision baseline and evaluation framework see [`ibrahim_outline.md`](ibrahim_outline.md). For Jetson setup see [`AGENTS.md`](AGENTS.md).
 
 ---
@@ -9,9 +11,9 @@ This document covers **what Hashim built**: the accelerated inference pipeline (
 | Responsibility | Files |
 |----------------|-------|
 | Accelerated VLM inference (PPSD speculative decoding) | `src/vlm/pipelined_vlm.py` |
-| Real-time TTS streaming (VibeVoice bridge) | `src/tts/streaming_bridge.py`, `src/tts/__init__.py` |
+| Real-time TTS streaming (VibeVoice bridge) | `src/tts/streaming_bridge.py` (removed; still in git history) |
 | End-to-end pipeline runner with latency table | `scripts/run_pipelined.py` |
-| Standalone TTS demo / smoke test | `tts_demo.py` |
+| Standalone TTS demo / smoke test | `tts_demo.py` (removed; still in git history) |
 
 ---
 
@@ -34,14 +36,14 @@ Round k:
   └─────────────────────────────────────────────────────────┘
 ```
 
-### Why it's faster
+### Why it could be faster
 
 | | Layer-ops per confirmed token (K=4, E=12) |
 |--|--|
 | Baseline sequential | 5 × 24 = **120** layer-ops / round |
 | Speculative (ours) | 4 × 12 + 24 = **72** layer-ops / round |
-| Theoretical speedup | **1.67×** |
-| Empirical (short nav text) | **~1.3–1.5×** |
+| Best case, if every draft token is accepted | **1.67×** |
+| Measured on the Jetson | not recorded |
 
 ### Key interface
 
@@ -147,18 +149,7 @@ events = bridge.events  # BridgeEvents with TTFT, TTFA, E2E timing
 
 ## 4. End-to-end pipeline runner (`scripts/run_pipelined.py`)
 
-Runs the full stack on every image in `data/eval/labels.json` and prints a Markdown latency table:
-
-```
-Stage                            |    p50 (ms) |    p95 (ms) |   mean (ms)
-Capture (load image)             |         0.3 |         0.6 |         0.3
-Compression (SigLIP + pool)      |        42.1 |        46.8 |        43.0
-VLM TTFT (first token)           |       118.3 |       134.5 |       119.7
-VLM Total (all tokens)           |       312.1 |       338.4 |       315.2
-TTS TTFA (first audio)           |       210.4 |       240.1 |       215.3
-E2E → First Audio                |       440.7 |       480.2 |       445.5
-E2E Total                        |      1240.2 |      1380.1 |      1260.4
-```
+Runs the stack on every image in `data/eval/labels.json` and prints a Markdown table with p50, p95 and mean latency for each stage: capture, compression (SigLIP + pooling), VLM first token, VLM total, first audio, and end to end.
 
 **Usage:**
 

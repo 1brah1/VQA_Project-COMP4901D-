@@ -4,7 +4,7 @@
 
 ### Step 1: Connect to Jetson (SSH)
 ```bash
-ssh comp4901d@10.89.149.159
+ssh <user>@<jetson-host>
 ```
 
 ### Step 2: Navigate to Project
@@ -23,8 +23,8 @@ python scripts/run_integrated.py \
   --labels data/eval/labels.json \
   --compression 192 \
   --profile sentence_demo_fast \
-  --tts microsoft/VibeVoice-Realtime-0.5B \
-  --voices-dir ~/vibevoice_test/voices \
+  --enable-tts \
+  --tts-fallback piper,silero,pyttsx3 \
   --strict-demo \
   --warmup-images 1 \
   --output-dir reports/integrated_demo
@@ -32,7 +32,6 @@ python scripts/run_integrated.py \
 
 ### Step 4: Legacy VQA Pipeline WITH TTS
 
-**Option A: Basic TTS (with pyttsx3 fallback)**
 ```bash
 python scripts/run_vqa_with_tts.py \
   --llm_mode fp16 \
@@ -44,28 +43,6 @@ python scripts/run_vqa_with_tts.py \
 
 By default, this now keeps one merged WAV file at `reports/vqa_audio/combined_tts.wav`.
 To keep per-sample WAVs instead, add `--keep_per_sample_wavs`.
-
-**Option B: Use VibeVoice TTS (if installed)**
-```bash
-python scripts/run_vqa_with_tts.py \
-  --llm_mode fp16 \
-  --enable_tts \
-  --use_vibevoice \
-  --max_new_tokens 24 \
-  --output reports/vqa_with_tts_results.json \
-  --audio_dir reports/vqa_audio
-```
-
-**Option C: Use AWQ Quantized Model + TTS**
-```bash
-python scripts/run_vqa_with_tts.py \
-  --llm_mode awq \
-  --llm quantized/qwen2p5_0p5b_awq_int4 \
-  --enable_tts \
-  --max_new_tokens 24 \
-  --output reports/vqa_with_tts_awq_results.json \
-  --audio_dir reports/vqa_audio_awq
-```
 
 ### Step 5: Monitor Progress
 The script will:
@@ -86,17 +63,36 @@ ls -lh reports/vqa_audio/*.wav | head -5
 echo "Total WAV files: $(ls reports/vqa_audio/*.wav 2>/dev/null | wc -l)"
 
 # Quick stats
-python -c "
+python - <<'PY'
 import json
-with open('reports/vqa_with_tts_results.json') as f:
-    data = json.load(f)
-    stats = data['statistics']
-    print(f\"Accuracy: {stats['overall_accuracy']*100:.1f}% ({stats['correct_predictions']}/{stats['total_samples']})\")"
-print(f\"E2E Latency: {stats['avg_e2e_latency_ms']:.1f}ms avg\")
-print(f\"TTS Latency: {stats['avg_tts_latency_ms']:.1f}ms avg\")
+with open("reports/vqa_with_tts_results.json") as f:
+    stats = json.load(f)["statistics"]
+print(f"Accuracy: {stats['overall_accuracy']*100:.1f}% ({stats['correct_predictions']}/{stats['total_samples']})")
+print(f"E2E latency: {stats['avg_e2e_latency_ms']:.1f} ms avg")
+print(f"TTS latency: {stats['avg_tts_latency_ms']:.1f} ms avg")
+PY
 ```
 
 ## Step 7: Transfer WAV Files to Local Machine
+
+### On LOCAL machine (Windows):
+```powershell
+# Create local audio directory
+mkdir reports\vqa_audio -Force
+
+# Copy WAV files from Jetson using SCP
+scp -r <user>@<jetson-host>:~/VQA_Project-COMP4901D-/reports/vqa_audio/*.wav reports\vqa_audio\
+
+# Copy JSON results too
+scp <user>@<jetson-host>:~/VQA_Project-COMP4901D-/reports/vqa_with_tts_results.json reports\
+```
+
+### On LOCAL machine (macOS/Linux):
+```bash
+mkdir -p reports/vqa_audio
+scp -r <user>@<jetson-host>:~/VQA_Project-COMP4901D-/reports/vqa_audio/*.wav reports/vqa_audio/
+scp <user>@<jetson-host>:~/VQA_Project-COMP4901D-/reports/vqa_with_tts_results.json reports/
+```
 
 ## Step 8: One-Command Pre-Demo Validation
 
@@ -107,7 +103,7 @@ bash scripts/pre_demo_validate.sh
 This runs:
 - preflight checks
 - text-only smoke run
-- optional strict TTS smoke run (if voices are present)
+- TTS smoke run (skip it with `SKIP_TTS=1`)
 - run manifest capture
 - schema sanity check
 
@@ -121,25 +117,6 @@ Optional explicit inputs:
 
 ```bash
 bash scripts/capture_baseline_manifest.sh reports/vqa_with_tts_results.json reports/baseline_run_manifest.json
-```
-
-### On LOCAL machine (Windows):
-```powershell
-# Create local audio directory
-mkdir reports\vqa_audio -Force
-
-# Copy WAV files from Jetson using SCP
-scp -r comp4901d@10.89.149.159:~/VQA_Project-COMP4901D-/reports/vqa_audio/*.wav reports\vqa_audio\
-
-# Copy JSON results too
-scp comp4901d@10.89.149.159:~/VQA_Project-COMP4901D-/reports/vqa_with_tts_results.json reports\
-```
-
-### On LOCAL machine (macOS/Linux):
-```bash
-mkdir -p reports/vqa_audio
-scp -r comp4901d@10.89.149.159:~/VQA_Project-COMP4901D-/reports/vqa_audio/*.wav reports/vqa_audio/
-scp comp4901d@10.89.149.159:~/VQA_Project-COMP4901D-/reports/vqa_with_tts_results.json reports/
 ```
 
 ## Output Structure
@@ -156,6 +133,8 @@ reports/vqa_audio/                    ← Directory with WAV files
 
 ## Results JSON Structure
 
+The values below show the format only; they are not measurements.
+
 ```json
 {
   "timestamp": "2026-03-30 12:30:45",
@@ -164,7 +143,7 @@ reports/vqa_audio/                    ← Directory with WAV files
     "llm_mode": "fp16",
     "compression": 192,
     "enable_tts": true,
-    "use_vibevoice": false
+    "tts_fallback": "piper,silero,pyttsx3"
   },
   "statistics": {
     "total_samples": 28,
@@ -200,16 +179,16 @@ reports/vqa_audio/                    ← Directory with WAV files
 ## Troubleshooting
 
 ### TTS Not Available
-If pyttsx3/VibeVoice fails:
+If no TTS backend works:
 - Script falls back to generating JSON without audio
 - Check logs for specific errors
 - Try installing: `pip install pyttsx3`
 
 ### Out of Memory
 If you run into OOM:
-- Use `awq` mode (more memory efficient)
+- Use fewer image tokens (`--compression 36`) and stay on the 0.5B model
 - Reduce batch processing if parallelized
-- Monitor with `nvidia-smi` on Jetson
+- Monitor with `sudo tegrastats` (Jetson has no full `nvidia-smi`)
 
 ### Slow Processing
 - On Jetson, ~2-3 samples/minute with TTS is normal
@@ -218,8 +197,7 @@ If you run into OOM:
 
 ### Audio Quality Issues
 - If using pyttsx3: speech may sound robotic but is useful for testing
-- If using VibeVoice: requires model download on first run (~500MB)
-- Adjust inference steps in code for quality vs. speed tradeoff
+- Piper sounds more natural but needs its model file on the Jetson
 
 ## Next: Analyze Results
 

@@ -1,14 +1,14 @@
 # Implementation Summary: Jetson One-Flow Qwen + VibeVoice Integration
 
-**Status**: ✅ COMPLETE  
 **Date**: March 29, 2026  
+**Status**: Historical record of the first integration pass. VibeVoice was later removed in favour of Piper, Silero and pyttsx3, so its flags and `src/tts/streaming_bridge.py` no longer exist. See the [README](README.md) for current commands.  
 **Scope**: Integrate Qwen VLM + VibeVoice TTS into a single persistent Jetson pipeline with end-to-end evaluation
 
 ---
 
 ## Phases Completed
 
-### Phase 1: Python 3.8 Compatibility & Preflight ✅
+### Phase 1: Python 3.8 Compatibility & Preflight
 
 **Files Modified**:
 - [src/vision/token_compression.py](src/vision/token_compression.py) — Changed `list[int]` → `List[int]` for Python 3.8 compatibility
@@ -29,7 +29,7 @@
 
 ---
 
-### Phase 2: Unified One-Flow Orchestrator ✅
+### Phase 2: Unified One-Flow Orchestrator
 
 **Files Created**:
 - [scripts/run_integrated.py](scripts/run_integrated.py) — **NEW** Consolidated VQA + TTS executor
@@ -44,7 +44,7 @@
 **Key Features**:
 - Flexible task support (crosswalk_signal, stairs, obstacles)
 - Token compression policy (default 192, configurable)
-- Model mode selection: FP16 or AWQ quantized
+- Model mode selection: FP16, or AWQ on x86_64
 - TTS integration with word-buffered streaming
 - Per-sample classification normalization
 - Latency breakdown tracking (capture, compress, VLM TTFT, VLM total, TTS, E2E)
@@ -55,8 +55,7 @@
 python scripts/run_integrated.py \
   --image-path data/eval/images/crosswalk/Crosswalk_1.png \
   --task crosswalk_signal \
-  --tts microsoft/VibeVoice-Realtime-0.5B \
-  --voices-dir ~/vibevoice_test/voices
+  --enable-tts
 
 # Full batch (16 images)
 python scripts/run_integrated.py \
@@ -66,10 +65,10 @@ python scripts/run_integrated.py \
 
 ---
 
-### Phase 3: Jetson Hardening ✅
+### Phase 3: Jetson Hardening
 
 **Files Modified**:
-- [src/tts/streaming_bridge.py](src/tts/streaming_bridge.py) — Fixed TTS stream generator semantics + thread safety
+- `src/tts/streaming_bridge.py` (since removed) — Fixed TTS stream generator semantics + thread safety
 - [src/vlm/llm_loader.py](src/vlm/llm_loader.py) — Enhanced AWQ/FP16 fallback logging
 - [scripts/jetson_run_benchmark.sh](scripts/jetson_run_benchmark.sh) — Added line-ending guard
 - [scripts/jetson_quantize_llm_awq.sh](scripts/jetson_quantize_llm_awq.sh) — Added line-ending guard
@@ -95,7 +94,7 @@ python scripts/run_integrated.py \
 
 ---
 
-### Phase 4: Artifact & Reporting Pipeline ✅
+### Phase 4: Artifact & Reporting Pipeline
 
 **Files Created**:
 - [src/audio_utils.py](src/audio_utils.py) — **NEW** Robust WAV saving with fallback support
@@ -110,7 +109,7 @@ python scripts/run_integrated.py \
    - Fallback chain ensures WAV output works even if scipy/soundfile missing
    - Graceful degradation: warning logged if save fails, pipeline continues
 
-2. **JSON Report Schema**:
+2. **JSON Report Schema** (example values, not measurements):
    ```json
    {
      "timestamp": "2026-03-29 12:34:56",
@@ -147,12 +146,12 @@ python scripts/run_integrated.py \
 
 3. **Voice Directory Validation**:
    - Enforces canonical path: `~/vibevoice_test/voices` (default)
-   - CLI override available: `--voices-dir /path/to/custom`
+   - CLI override (since removed): `--voices-dir /path/to/custom`
    - Fails fast with clear error if directory missing or no .pt presets found
 
 ---
 
-### Phase 5: Validation Matrix Tests ✅
+### Phase 5: Validation Matrix Tests
 
 **Files Created**:
 - [scripts/jetson_validate_integration.sh](scripts/jetson_validate_integration.sh) — **NEW** Comprehensive test suite
@@ -192,7 +191,7 @@ bash scripts/jetson_validate_integration.sh
 | File | Changes |
 |------|---------|
 | [src/vision/token_compression.py](src/vision/token_compression.py) | Import `List` type, fix Python 3.8 compatibility |
-| [src/tts/streaming_bridge.py](src/tts/streaming_bridge.py) | Fix TTS generator semantics, thread safety |
+| `src/tts/streaming_bridge.py` (since removed) | Fix TTS generator semantics, thread safety |
 | [src/vlm/llm_loader.py](src/vlm/llm_loader.py) | Enhanced AWQ fallback logging |
 | [scripts/jetson_run_benchmark.sh](scripts/jetson_run_benchmark.sh) | Added line-ending guard |
 | [scripts/jetson_quantize_llm_awq.sh](scripts/jetson_quantize_llm_awq.sh) | Added line-ending guard |
@@ -203,13 +202,12 @@ bash scripts/jetson_validate_integration.sh
 
 ### 1. **Persistent Service Mode**
 - Models loaded once at startup, reused for all samples
-- Eliminates cold-start latency (~37s → ~1.3s per sample)
-- Enables real-time demo experience on Jetson
+- Avoids reloading models for each image (a cold start took about 37 s)
 
-### 2. **Dual LLM Mode with Auto-Fallback**
-- **x86_64**: AWQ INT4 quantized (faster, lower memory)
-- **Jetson aarch64**: Automatic FP16 fallback (autoawq kernels incompatible)
-- Explicit logging shows which mode is active
+### 2. **AWQ only on x86_64**
+- **x86_64**: can load an AWQ INT4 model
+- **Jetson aarch64**: autoawq is incompatible. At the time this fell back to FP16; the loader now raises an error
+- INT4 was never measured on the Jetson
 
 ### 3. **Non-Breaking Integration**
 - Existing `run_once.py` and `run_pipelined.py` remain unchanged
@@ -274,12 +272,12 @@ python3 scripts/run_integrated.py \
   --output-dir reports/eval_batch
 ```
 
-### 4. **With TTS (Once VibeVoice Voices Available)**
+### 4. **With TTS**
 ```bash
 python3 scripts/run_integrated.py \
   --labels data/eval/labels.json \
-  --tts microsoft/VibeVoice-Realtime-0.5B \
-  --voices-dir ~/vibevoice_test/voices \
+  --enable-tts \
+  --tts-fallback piper,silero,pyttsx3 \
   --output-dir reports/eval_with_audio
 ```
 
@@ -311,24 +309,25 @@ bash scripts/jetson_validate_integration.sh
 | Constraint | Implementation |
 |-----------|-----------------|
 | Python 3.8.x | Fixed all 3.9+ type annotations, verified compatibility |
-| aarch64 CUDA | Auto-fallback from AWQ to FP16 on incompatible architectures |
+| aarch64 CUDA | FP16 only; AWQ does not run |
 | 16 GB memory | Batch size 1, models on GPU, careful cache management |
 | CRLF line endings | Added checks in shell scripts with auto-fix docs |
 | Torch device placement | Explicit `.to(device)` calls, no `device_map={"": }` ambiguity |
 
 ---
 
-## Success Criteria Met
+## Goals for this pass
 
-✅ Single persistent pipeline (Qwen + SigLIP + VibeVoice)  
-✅ Merges single-image and batch modes  
-✅ Generates end-to-end results for 16-image eval set  
-✅ Produces JSON report + WAV artifacts  
-✅ Python 3.8 compatible  
-✅ Jetson-specific fallbacks working  
-✅ No regressions to existing code  
-✅ Comprehensive preflight validation  
-✅ Clear error messages for configuration issues  
+The checks above were run during development. Runs on the Jetson came afterwards; see [`RESULTS_SUMMARY.md`](RESULTS_SUMMARY.md).
+
+- Single persistent pipeline (Qwen + SigLIP + VibeVoice)  
+- Merges single-image and batch modes  
+- Generates end-to-end results for 16-image eval set  
+- Produces JSON report + WAV artifacts  
+- Python 3.8 compatible  
+- No regressions to existing code  
+- Comprehensive preflight validation  
+- Clear error messages for configuration issues  
 
 ---
 
@@ -336,6 +335,6 @@ bash scripts/jetson_validate_integration.sh
 
 1. **Run on Jetson** to verify end-to-end execution
 2. **Verify VibeVoice voices directory path** on Jetson
-3. **Test AWQ quantized model** if available
+3. ~~Test AWQ quantized model~~ (not possible on aarch64)
 4. **Measure end-to-end latencies** on actual hardware
 5. **Optional**: Implement systemd service wrapper (Phase 2)

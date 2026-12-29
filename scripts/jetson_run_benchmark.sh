@@ -42,7 +42,9 @@ if [ "${QUANTIZE_AWQ_FIRST:-0}" = "1" ]; then
   bash scripts/jetson_quantize_llm_awq.sh
 fi
 
-if [ -d "$LLM_AWQ_DIR" ]; then
+if [ "$(uname -m)" = "aarch64" ]; then
+  echo "Skipping AWQ benchmark: AutoAWQ does not run on aarch64. FP16 results above are complete."
+elif [ -d "$LLM_AWQ_DIR" ]; then
   #python3 -m pip install -r requirements-quant.txt
   python3 scripts/benchmark_compression.py \
     --labels data/eval/labels.json \
@@ -55,10 +57,6 @@ if [ -d "$LLM_AWQ_DIR" ]; then
   echo "AWQ benchmark done: reports/awq_int4_benchmark.json"
 else
   echo "Skipping AWQ benchmark (missing dir): $LLM_AWQ_DIR"
-  echo "  Option A — On Jetson:  QUANTIZE_AWQ_FIRST=1 bash scripts/jetson_run_benchmark.sh"
-  echo "  Option B — On Jetson:  bash scripts/jetson_quantize_llm_awq.sh"
-  echo "  Option C — On PC:     python scripts/quantize_llm_awq.py --out quantized/qwen2p5_0p5b_awq_int4"
-  echo "                        then scp -r quantized/qwen2p5_0p5b_awq_int4 user@jetson:~/VQA_Project-COMP4901D-/quantized/"
-  echo "If AWQ script fails with 'pipefail': sed -i 's/\r$//' scripts/jetson_*.sh"
+  echo "AWQ does not run on aarch64; use an x86_64 CUDA machine for it."
   echo "FP16 results above are still valid without AWQ."
 fi

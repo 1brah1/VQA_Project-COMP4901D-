@@ -25,7 +25,8 @@ Speedup accounting (with E=12, K=4, 100 % acceptance)
   Baseline  : (K+1) × 24-layer passes          = 5 × 24  = 120 layer-ops / round
   Speculative: K × 12-layer draft + 1 × 24-layer verify
                                                 = 4 × 12 + 24 = 72 layer-ops / round
-  → theoretical 1.67× speedup; empirical ~1.3–1.5× on short navigation text.
+  → 1.67× at best. Real speedup depends on the acceptance rate and has not been
+    benchmarked on the Jetson.
 
 Python 3.8-compatible (Jetson L4T default).
 """

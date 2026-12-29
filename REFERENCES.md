@@ -8,7 +8,7 @@ Primary papers, model cards, and tooling references used in this project:
 
 ## Language Model
 - Qwen2.5 model card (training and inference): https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct
-- Qwen technical report: https://arxiv.org/abs/2309.16609
+- Qwen2.5 Technical Report (2024): https://arxiv.org/abs/2412.15115
 
 ## Parameter-Efficient Fine-Tuning
 - LoRA paper: Hu et al., "LoRA: Low-Rank Adaptation of Large Language Models" (2021). https://arxiv.org/abs/2106.09685
@@ -19,8 +19,8 @@ Primary papers, model cards, and tooling references used in this project:
 - AutoAWQ repository: https://github.com/casper-hansen/AutoAWQ
 
 ## Speculative Decoding
-- Speculative decoding: Leviathan et al., "Fast Inference from Transformers via Speculative Decoding" (2023). https://arxiv.org/abs/2302.01318
-- Self-speculative decoding overview: https://arxiv.org/abs/2305.10427
+- Speculative decoding: Leviathan et al., "Fast Inference from Transformers via Speculative Decoding" (2022). https://arxiv.org/abs/2211.17192
+- Parallel decoding without a draft model: Santilli et al., "Accelerating Transformer Inference for Translation via Parallel Decoding" (2023). https://arxiv.org/abs/2305.10427
 
 ## TTS
 - Piper TTS: https://github.com/rhasspy/piper

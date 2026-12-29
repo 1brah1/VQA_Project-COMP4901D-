@@ -1,6 +1,6 @@
 #!/bin/bash
 # scripts/jetson_validate_integration.sh
-# Comprehensive validation suite for integrated VQA + VibeVoice pipeline
+# Comprehensive validation suite for integrated VQA + TTS pipeline
 
 set -euo pipefail
 
@@ -178,6 +178,6 @@ echo ""
 log_info "Validation suite completed successfully!"
 echo "Next steps:"
 echo "  1. Review logs in $VALIDATION_DIR"
-echo "  2. Run full evaluation with TTS when VibeVoice is available:"
-echo "     python scripts/run_integrated.py --labels data/eval/labels.json --tts microsoft/VibeVoice-Realtime-0.5B --voices-dir ~/vibevoice_test/voices"
+echo "  2. Run full evaluation with TTS:"
+echo "     python scripts/run_integrated.py --labels data/eval/labels.json --enable-tts --tts-fallback piper,silero,pyttsx3"
 echo ""

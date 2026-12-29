@@ -1,6 +1,8 @@
 # LoRA Fine-Tuning & Presentation Outline
 **COMP4901D VQA Project — Phase 3**
 
+> **Historical plan.** The data step below was not followed: the training set was built from the evaluation images, so the LoRA accuracies were withdrawn. See [`LORA_EXECUTION_STATUS.md`](LORA_EXECUTION_STATUS.md). Percentages and latencies marked as targets were never results.
+
 ---
 
 ## Part 1: LoRA Fine-Tuning (Hours 0–4)
@@ -106,13 +108,12 @@ Steps:
 **LoRA Fine-Tuning Details** (Slide 7–9)
 - Why LoRA: ~20MB weights vs full model, modest latency overhead
 - Training data: Expanded accessibility VQA dataset (28 eval images with augmentations)
-- Training config: 3 epochs on Jetson, LoRA rank=8, target LLM projections
-- Observed outcome: 0.5B LoRA best accuracy_gt_known 0.75 @ compression 36
+- Training config: 3 epochs on a CUDA PC, LoRA rank=8, target LLM projections
+- Accuracy withdrawn: the training images were copies of the eval images
 
 **Results Comparison** (Slide 10–12)
 - **0.5B FP16 baseline:** best accuracy_gt_known 0.50 @ compression 36
-- **0.5B FP16 + LoRA:** best accuracy_gt_known 0.75 @ compression 36
-- **1.5B FP16 + LoRA:** best accuracy_gt_known 0.821 @ compression 192 (FP32 fallback on Jetson)
+- **LoRA models:** accuracy not reported (trained on copies of the eval images)
 - **Latency context:** 0.5B LoRA fastest mean ~479 ms @ compression 9; 1.5B LoRA ~1955 ms @ compression 9
 - **Dataset note:** results are on a small 28-image eval set
 
@@ -130,7 +131,7 @@ Image → SigLIP (576 tokens) → Compress (192 tokens) →
 
 **Lessons & Future Work** (Slide 16–17)
 - Numeric stability critical on edge GPUs (FP16→FP32 fallback)
-- LoRA efficient for domain adaptation without full retraining
+- Split by source photo before augmenting, or the evaluation leaks
 - Future: Larger datasets, multi-modal fine-tuning, on-device TTS
 
 ---
@@ -138,7 +139,7 @@ Image → SigLIP (576 tokens) → Compress (192 tokens) →
 ### 2.2 Demo Script (`scripts/demo_lora_showcase.py`)
 
 **Interactive demo showcasing:**
-1. **Load mode selection:** baseline (46%) vs LoRA-tuned (expected 55%+)
+1. **Load mode selection:** baseline vs LoRA-tuned
 2. **Image upload/selection:** from eval or custom images
 3. **Running inference:** show predictions + confidence + spoken output
 4. **Side-by-side comparison:** baseline vs LoRA predictions on same image
@@ -155,7 +156,7 @@ Image → SigLIP (576 tokens) → Compress (192 tokens) →
 **File:** `FINAL_SUBMISSION_REPORT.md`
 
 Sections:
-- Executive summary (accuracy gains, latency profile)
+- Executive summary
 - Dataset description (28 eval + 40–60 training samples)
 - Methods (SigLIP + token compression + Qwen-1.5B + LoRA)
 - Results (baseline vs LoRA, per-task breakdown, speed benchmarks)
@@ -186,12 +187,10 @@ Sections:
 
 3. **Show side-by-side comparison**
    - Baseline prediction: "unknown" (but with LoRA: "red")
-   - Latency with LoRA: ~1.8s vs 1.6s baseline
    - Spoken feedback: "The pedestrian signal is red. Please wait."
 
 4. **Show accuracy metrics dashboard**
    - Print JSON report with per-task breakdown
-   - Highlight improvement in low-performing tasks
 
 ---
 
@@ -203,7 +202,7 @@ Sections:
 | 1:00–3:00 | Technical approach deep-dive (vision, LLM, stability fixes) |
 | 3:00–5:00 | Phase 2 LoRA strategy + expected results |
 | 5:00–8:00 | Live Jetson demo: baseline vs LoRA on 5 images |
-| 8:00–10:00 | Results & metrics: accuracy gains, latency tradeoff |
+| 8:00–10:00 | Results & metrics: token sweep, latency |
 | 10:00–12:00 | Lessons + future work |
 | 12:00–15:00 | Q&A |
 
@@ -259,5 +258,5 @@ VQA_Project-COMP4901D-/
 - **Phase 1 (LoRA):** 4 hours — data prep, training, Jetson deployment, validation
 - **Phase 2 (Presentation):** 2–3 hours — slides, demo script, results doc
 - **Phase 3 (Demo):** 30 min — live showcase during presentation
-- **Expected outcome:** 55–60% accuracy on Jetson with LoRA, zero degeneration, complete end-to-end working system
+- **Target at the time:** 55–60% accuracy on the Jetson with LoRA. Not a result.
 

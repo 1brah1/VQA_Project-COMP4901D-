@@ -33,14 +33,14 @@ VQA_Project-COMP4901D-/
     prompts/         # system_prompt.txt
   data/eval/
     labels.json      # eval manifest
-    images/          # crosswalk, stairs, obstacles PNGs
+    images/          # crosswalk, stairs, obstacles PNGs (not in git)
   scripts/
     run_once.py
     benchmark_compression.py
     jetson_run_benchmark.sh
     jetson_quantize_llm_awq.sh
     quantize_llm_awq.py
-  reports/           # created by benchmarks (gitignored if so configured)
+  reports/           # benchmark output (gitignored, except sweeps/ and ppt_assets/)
   requirements.txt
   requirements-jetson.txt
   requirements-quant.txt
@@ -111,32 +111,20 @@ python scripts/benchmark_compression.py \
 Outputs:
 
 - `reports/fp16_benchmark.json` — per-compression metrics, **`by_task`** block, timing, `n_gen_tokens`.
-- If `quantized/qwen2p5_0p5b_awq_int4` (or path in script) exists, AWQ sweep may also run.
+- The AWQ sweep is skipped on the Jetson (see section 7).
 
 ---
 
 ## 7. Quantized LLM (AWQ)
 
-The Jetson helper **skips** the AWQ benchmark until `quantized/qwen2p5_0p5b_awq_int4` exists (or `LLM_AWQ_DIR` points at a real folder). That is expected on a fresh clone.
+> **AWQ does not run on the Jetson.** `load_llm_awq` raises an error on aarch64, so use `--llm_mode fp16` there. The steps below only help on an x86_64 machine with CUDA. `jetson_run_benchmark.sh` skips the AWQ step on aarch64.
 
-**Create the folder using one of:**
+On an x86_64 machine with CUDA:
 
-1. **Jetson, one shot** (quantizes then benchmarks if you use the env var):
-   ```bash
-   QUANTIZE_AWQ_FIRST=1 bash scripts/jetson_run_benchmark.sh
-   ```
-2. **Jetson, quantize only**:
-   ```bash
-   bash scripts/jetson_quantize_llm_awq.sh
-   ```
-3. **PC / server with CUDA**, then copy to Jetson:
-   ```bash
-   pip install -r requirements-quant.txt
-   python scripts/quantize_llm_awq.py --out quantized/qwen2p5_0p5b_awq_int4
-   scp -r quantized/qwen2p5_0p5b_awq_int4 comp4901d@<jetson-ip>:~/VQA_Project-COMP4901D-/quantized/
-   ```
-
-If `pip install autoawq` fails on aarch64, use option 3 or build wheels per your JetPack docs.
+```bash
+pip install -r requirements-quant.txt
+python scripts/quantize_llm_awq.py --out quantized/qwen2p5_0p5b_awq_int4
+```
 
 - Pass the **quantized model directory** as `--llm` to `benchmark_compression.py` when using `--llm_mode awq`.
 
@@ -193,5 +181,6 @@ Interpret averages with caution: numbers depend on power mode (`nvpmodel`) and c
 
 ## 12. Where to read next
 
-- **Project narrative and metrics**: [`ibrahim_outline.md`](ibrahim_outline.md)
+- **Results to trust**: [`RESULTS_SUMMARY.md`](RESULTS_SUMMARY.md)
+- **Project narrative**: [`ibrahim_outline.md`](ibrahim_outline.md)
 - **Plan / deliverables** (if present in your team docs): refer to course README or internal Notion; keep this repo aligned with whatever Hashim’s VLM branch expects as imports.

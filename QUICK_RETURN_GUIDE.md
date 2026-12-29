@@ -1,6 +1,6 @@
 # Quick Return Guide — LoRA Training Status
 
-**Training Status:** ⏳ Running in background (Terminal: `6f08b253-1078-4978-966a-a63c45c776f6`)
+> **Historical note.** This was a hand-over note written while training ran on 31 March 2026. Training has finished and its accuracy results were withdrawn because the training images were copies of the evaluation images. See [`LORA_EXECUTION_STATUS.md`](LORA_EXECUTION_STATUS.md).
 
 ---
 
@@ -14,7 +14,7 @@
 
 ---
 
-## 🔄 What's Running Now
+## What was running
 
 ```
 Training Phase 2: LoRA Fine-Tuning
@@ -24,8 +24,6 @@ Training Phase 2: LoRA Fine-Tuning
 ├─ Progress: Image encoding → training batches
 └─ Expected duration: 90–120 min total
 ```
-
-Terminal ID: `6f08b253-1078-4978-966a-a63c45c776f6`
 
 ---
 
@@ -40,7 +38,7 @@ Test-Path models/lora_accessibility_vqa/adapter_model.bin
 
 ### Step 2: Validate Locally on Eval Set (10 min)
 ```bash
-python scripts/test_lora_local.py --use-lora
+python scripts/test_lora_local.py
 # Output: reports/lora_validation_local.json
 # Then analyze results:
 python scripts/analyze_lora_results.py
@@ -61,7 +59,7 @@ scp -i ~/.ssh/id_ed25519_jetson -r models/lora_accessibility_vqa comp4901d@<jets
 
 # Option B: Verify first
 python scripts/run_integrated_lora.py --labels data/eval/labels.json --compression 192 --lora-adapter models/lora_accessibility_vqa --max-new-tokens 12
-# This will show Jetson simulation results locally
+# Runs the same script on this PC; it does not simulate the Jetson
 ```
 
 ### Step 5: Full Jetson Eval (If needed, 30–60 min)
@@ -69,7 +67,7 @@ python scripts/run_integrated_lora.py --labels data/eval/labels.json --compressi
 ssh -i ~/.ssh/id_ed25519_jetson comp4901d@<jetson-ip> << 'EOF'
 cd ~/VQA_Project-COMP4901D-
 source .venv/bin/activate
-python scripts/run_integrated_lora.py --labels data/eval/labels.json --compression 192 --lora-adapter models/lora_accessibility_vqa --max-new-tokens 12 --out reports/lora_jetson_eval.json
+python scripts/run_integrated_lora.py --labels data/eval/labels.json --compression 192 --lora-adapter models/lora_accessibility_vqa --max-new-tokens 12 --output-dir reports/lora_jetson_eval
 EOF
 ```
 
@@ -81,7 +79,7 @@ EOF
 |-------|--------|---------|----------|
 | Local Validation | ≥55% accuracy | 0 degeneration | `reports/lora_validation_local.json` |
 | Demo | Show improvement | Changes in predictions | stdout |
-| Jetson Deploy | ≥53% accuracy (allow 2% drop) | Complete without errors | `reports/lora_jetson_eval.json` |
+| Jetson Deploy | ≥53% accuracy (allow 2% drop) | Complete without errors | `reports/lora_jetson_eval/` |
 
 ---
 
@@ -96,11 +94,10 @@ EOF
 
 2. **GPU memory issue?**
    - Check `nvidia-smi` for memory
-   - Restart with: `python scripts/finetune_lora_vqa.py --epochs 2 --batch-size 1 --output-dir models/lora_accessibility_vqa`
+   - Restart with: `python scripts/finetune_lora_vqa.py --epochs 2 --output-dir models/lora_accessibility_vqa`
 
 3. **Encoder error?**
    - Already fixed in script (uses `.from_pretrained()` with device/dtype)
-   - If error, see `LORA_EXECUTION_STATUS.md` troubleshooting section
 
 4. **Compression error?**
    - Already fixed (uses `target_tokens=192`)
@@ -111,7 +108,7 @@ EOF
 ## 📊 Key Results Files (After Success)
 
 - **Local Validation:** `reports/lora_validation_local.json` (per-task accuracy)
-- **Jetson Validation:** `reports/lora_jetson_eval.json` (if deployed)
+- **Jetson Validation:** `reports/lora_jetson_eval/` (if deployed)
 - **LoRA Weights:** `models/lora_accessibility_vqa/` (adapter_model.bin + config)
 
 ---
@@ -130,16 +127,3 @@ python scripts/demo_lora_showcase.py --task crosswalk_signal --samples 5
 # With custom compression
 python scripts/demo_lora_showcase.py --compression 192 --samples 15
 ```
-
----
-
-## 📞 Critical Terminal ID Reference
-
-- **Training terminal:** `6f08b253-1078-4978-966a-a63c45c776f6`
-- Check progress: `Get-Terminal-Output 6f08b253-1078-4978-966a-a63c45c776f6`
-- Kill if needed: Powers user's decision only
-
----
-
-**Last Updated:** Autonomous execution in progress
-**Expected Completion:** ~90–120 minutes from training start

@@ -24,7 +24,7 @@ def _series_label(data: Dict[str, Any]) -> str:
     llm = str(data.get("llm", ""))
     size = _infer_model_size(llm)
     mode = str(data.get("llm_mode", "fp16")).lower()
-    mode_label = "FP16" if mode == "fp16" else "AWQ-request"
+    mode_label = "FP16" if mode == "fp16" else "AWQ requested (ran as FP16)"
     lora = " + LoRA" if data.get("lora_adapter") else ""
     return f"{size} {mode_label}{lora}".strip()
 
@@ -80,6 +80,11 @@ def _plot_metric(series_list: List[Dict[str, Any]], metric: str, y_label: str, o
     plt.close()
 
 
+def _accuracy_is_leaked(series: Dict[str, Any]) -> bool:
+    """LoRA adapters here were trained on augmented copies of the eval images."""
+    return bool(series.get("lora_adapter"))
+
+
 def _best_record(records: List[Dict[str, Any]], key: str, higher_is_better: bool) -> Optional[Dict[str, Any]]:
     valid = [r for r in records if r.get(key) is not None]
     if not valid:
@@ -91,19 +96,19 @@ def _write_findings(series_list: List[Dict[str, Any]], out_path: Path) -> None:
     lines: List[str] = []
     lines.append("# Findings Summary (Compression Benchmarks)")
     lines.append("")
-    lines.append("## Design optimization objective")
-    lines.append("- Reduce SigLIP patch tokens (576 -> 192/81/36/9) to lower end-to-end latency while keeping classification accuracy usable.")
-    lines.append("- Keep the pipeline edge-friendly: deterministic compression + short fixed-length outputs for reliable parsing.")
+    lines.append("## Goal")
+    lines.append("- Pool SigLIP patch tokens (576 -> 192/81/36/9) to lower end-to-end latency without losing accuracy.")
+    lines.append("- Keep answers short so they are quick to generate and easy to parse.")
     lines.append("")
     lines.append("## System constraints (Jetson)")
     lines.append("- Memory and latency limits on Jetson Orin NX require smaller models and shorter generations.")
-    lines.append("- AWQ on aarch64 can fall back to FP16, so AWQ-request results are not pure INT4 kernels.")
-    lines.append("- VibeVoice is not compatible with the Jetson Python/transformers stack; Silero is the usable fallback.")
+    lines.append("- AWQ does not run on aarch64. The AWQ-requested sweep fell back to FP16, so there is no INT4 result.")
+    lines.append("- VibeVoice was not usable in the Jetson pipeline; speech uses Piper, Silero, then pyttsx3.")
     lines.append("")
-    lines.append("## Solutions utilized")
+    lines.append("## Approach")
     lines.append("- Deterministic token compression before VLM inference to trade resolution for speed.")
     lines.append("- Short fixed-length outputs to reduce unknowns and parsing errors.")
-    lines.append("- Optional LoRA adapters and self-speculative decoding (PPSD-inspired) for future speedups.")
+    lines.append("- LoRA adapters were tried, but their accuracy is withheld (see Notes).")
     lines.append("")
     lines.append("## Key benchmark findings")
     lines.append("| Series | Best accuracy (GT known) | Compression | Best total mean (ms) | Compression |")
@@ -112,6 +117,8 @@ def _write_findings(series_list: List[Dict[str, Any]], out_path: Path) -> None:
     for series in series_list:
         best_acc = _best_record(series["records"], "accuracy_gt_known", True)
         best_lat = _best_record(series["records"], "total_mean_ms", False)
+        if _accuracy_is_leaked(series):
+            best_acc = None
         acc_val = "n/a" if best_acc is None else f"{best_acc['accuracy_gt_known']:.3f}"
         acc_comp = "n/a" if best_acc is None else str(best_acc["compression"])
         lat_val = "n/a" if best_lat is None else f"{best_lat['total_mean_ms']:.1f}"
@@ -124,6 +131,12 @@ def _write_findings(series_list: List[Dict[str, Any]], out_path: Path) -> None:
                 f"- Note: {series['label']} produced 0 accuracy across compressions "
                 "(likely model or prompt instability on device)."
             )
+
+    if any(_accuracy_is_leaked(s) for s in series_list):
+        notes.append(
+            "- LoRA accuracy is withheld: the adapters were trained on augmented copies "
+            "of the 28 evaluation images. Their latency and memory are valid."
+        )
 
     if notes:
         lines.append("")
@@ -138,7 +151,7 @@ def _write_findings(series_list: List[Dict[str, Any]], out_path: Path) -> None:
     lines.append("- memory_vs_compression.png")
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text("\n".join(lines), encoding="utf-8")
+    out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def main() -> int:
@@ -155,8 +168,12 @@ def main() -> int:
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    _plot_metric(series_list, "accuracy_gt_known", "Accuracy (GT known)", out_dir / "accuracy_vs_compression.png")
-    _plot_metric(series_list, "unknown_rate", "Unknown rate", out_dir / "unknown_rate_vs_compression.png")
+    clean = [s for s in series_list if not _accuracy_is_leaked(s)]
+    if clean:
+        _plot_metric(clean, "accuracy_gt_known", "Accuracy (GT known)", out_dir / "accuracy_vs_compression.png")
+        _plot_metric(clean, "unknown_rate", "Unknown rate", out_dir / "unknown_rate_vs_compression.png")
+    else:
+        print("Only LoRA sweeps found: skipping the accuracy charts (evaluation images leaked into training).")
     _plot_metric(series_list, "total_mean_ms", "Total mean latency (ms)", out_dir / "latency_vs_compression.png")
     _plot_metric(series_list, "peak_mem_mb", "Peak memory (MB)", out_dir / "memory_vs_compression.png")
 
